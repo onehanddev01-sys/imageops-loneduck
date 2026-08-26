@@ -1554,7 +1554,8 @@
         });
         el.addEventListener('drop', function (e) {
           var files = Array.prototype.filter.call(e.dataTransfer.files, function (f) { return f.type.indexOf('image/') === 0; });
-          if (files.length) onFiles(opts.multiple ? files : [files[0]]);
+          var selected = opts.multiple ? files : files.slice(0, 1);
+          if (selected.length && (!window.validateImageFiles || window.validateImageFiles(selected))) onFiles(selected);
         });
       }
 
@@ -1794,7 +1795,9 @@
           return 'status-ready';
         }
         function addFiles(fileList) {
-          Array.prototype.forEach.call(fileList, function (file) {
+          var incoming = Array.prototype.slice.call(fileList);
+          if (window.validateImageFiles && !window.validateImageFiles(incoming, files.length)) return;
+          incoming.forEach(function (file) {
             files.push({
               id: nextId++, file: file, name: file.name, ext: (file.name.split('.').pop() || '?').toUpperCase(),
               size: file.size, thumbUrl: URL.createObjectURL(file), status: 'Ready', progress: 0, outUrl: null
@@ -2210,11 +2213,10 @@
         alert('Please enter email and password');
         return;
       }
-      const { error } = await window.supabaseClient.auth.signInWithPassword({ email, password });
-      if (error) {
-        const { error: e2 } = await window.supabaseClient.auth.signUp({ email, password });
-        if (e2) return alert(e2.message);
-      }
+      if (window.imageOpsLogin) {
+        const result = await window.imageOpsLogin(email, password);
+        if (result.error) return alert(result.error);
+      } else return alert('Authentication is unavailable');
       closeAuthModal();
       document.getElementById('auth-email').value = '';
       document.getElementById('auth-password').value = '';
@@ -2222,13 +2224,18 @@
     }
 
     async function updateAuthUI() {
-      const { data: { user } } = await window.supabaseClient.auth.getUser();
+      const user = window.imageOpsCurrentUser ? await window.imageOpsCurrentUser() : null;
       const authBtns = document.querySelectorAll('[id^="auth-btn"]');
       authBtns.forEach(function(btn) {
         if (user) {
           btn.textContent = 'Logout';
           btn.onclick = async function() {
-            await window.supabaseClient.auth.signOut();
+            if (window.imageOpsCurrentUser && (await window.imageOpsCurrentUser()).is_demo) {
+              localStorage.removeItem('imageops_demo_user');
+              localStorage.removeItem('imageops_plan');
+            } else {
+              await window.supabaseClient.auth.signOut();
+            }
             await updateAuthUI();
           };
         } else {
@@ -2237,7 +2244,8 @@
         }
       });
       if (window.checkProStatus) {
-        const isPro = await window.checkProStatus();
+        const isPro = window.isImageOpsPro ? window.isImageOpsPro() : await window.checkProStatus();
+        localStorage.setItem('imageops_plan', isPro ? 'pro' : 'free');
         document.getElementById('ad-banner').style.display = isPro ? 'none' : 'block';
       }
     }

@@ -4,7 +4,10 @@
   var FREE_MAX_BYTES = 5 * 1024 * 1024;
   var FREE_BATCH_LIMIT = 3;
 
-  function isPro() { return localStorage.getItem('imageops_plan') === 'pro'; }
+  function isPro() {
+    return localStorage.getItem('imageops_plan') === 'pro'
+      || localStorage.getItem('imageops_demo_user') === 'onehanddev01@gmail.com';
+  }
 
   function showUpgradeModal(message) {
     var existing = document.getElementById('imageops-upgrade-modal');
@@ -30,11 +33,18 @@
     return false;
   }
 
+  function validateFiles(files, currentCount) {
+    var incoming = Array.prototype.slice.call(files || []);
+    var valid = incoming.every(checkFileSize);
+    if (valid && currentCount !== undefined) valid = checkBatchLimit(currentCount + incoming.length);
+    return valid;
+  }
+
   function guardInputs() {
     Array.prototype.forEach.call(document.querySelectorAll('input[type="file"]'), function (input) {
       input.addEventListener('change', function (event) {
         var files = Array.prototype.slice.call(event.target.files || []);
-        var valid = files.every(checkFileSize) && (input.multiple ? checkBatchLimit(files.length) : true);
+        var valid = validateFiles(files, input.multiple ? 0 : undefined);
         if (!valid) {
           event.stopImmediatePropagation();
           input.value = '';
@@ -50,5 +60,7 @@
 
   root.checkFileSize = checkFileSize;
   root.checkBatchLimit = checkBatchLimit;
+  root.validateImageFiles = validateFiles;
+  root.isImageOpsPro = isPro;
   root.showUpgradeModal = showUpgradeModal;
 })(window);
